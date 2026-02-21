@@ -1,0 +1,9 @@
+# General Support FAQ
+How do I create a new flow?
+Click the "New Flow" button on the dashboard.
+
+What are nodes?
+Nodes are the building blocks of your chatbot. Each node represents an action or a message.
+
+How to publish?
+Once your flow is ready, click the "Publish" button in the editor.

@@ -1,0 +1,9 @@
+# Company Policy Guide
+Remote Work:
+Our team is remote-first. Use Slack for daily comms.
+
+Security:
+Always use multi-factor authentication for all platform access.
+
+Expenses:
+Submit all expense reports by the 25th of each month.

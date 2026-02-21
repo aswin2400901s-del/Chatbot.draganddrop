@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["angular:styles/component:css;83b4bd32fc72bd7461b8bff314b49a7603f51dc47626d5cb3eab224db107d296;C:/Users/Gowshik/Desktop/vsanp.ai/frontend/src/app/app.component.ts"],
+  "sourcesContent": ["\n    .app-shell {\n      display: flex;\n      height: 100vh;\n      overflow: hidden;\n      background: #080810;\n      color: #e2e8f0;\n    }\n    .main-content {\n      flex: 1;\n      overflow: hidden;\n      position: relative;\n    }\n  "],
+  "mappings": ";AACI,CAAC;AACC,WAAS;AACT,UAAQ;AACR,YAAU;AACV,cAAY;AACZ,SAAO;AACT;AACA,CAAC;AACC,QAAM;AACN,YAAU;AACV,YAAU;AACZ;",
+  "names": []
+}
