@@ -1,9 +1,0 @@
-# Product Guide
-Overview:
-VSNAP.AI is a visual no-code builder for creating intelligent AI chatbots.
-
-Key Features:
-- Drag and drop editor
-- AI-powered triage and routing
-- RAG (Retrieval Augmented Generation) support
-- Real-time analytics
