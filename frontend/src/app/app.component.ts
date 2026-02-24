@@ -12,6 +12,7 @@ import { VariablesComponent } from './components/variables/variables.component';
 import { LogsComponent } from './components/logs/logs.component';
 import { EmbedComponent } from './components/embed/embed.component';
 import { SettingsComponent } from './components/settings/settings.component';
+import { KnowledgeBaseComponent } from './components/knowledge-base/knowledge-base.component';
 
 @Component({
   selector: 'app-root',
@@ -28,6 +29,7 @@ import { SettingsComponent } from './components/settings/settings.component';
     LogsComponent,
     EmbedComponent,
     SettingsComponent,
+    KnowledgeBaseComponent,
   ],
   template: `
     @if (!auth.isAuthenticated()) {
@@ -44,6 +46,7 @@ import { SettingsComponent } from './components/settings/settings.component';
             @case ('templates') { <app-dashboard [showTemplates]="true" /> }
             @case ('logs') { <app-logs /> }
             @case ('embed') { <app-embed /> }
+            @case ('knowledge') { <app-knowledge-base /> }
             @case ('settings') { <app-settings /> }
           }
         </main>

@@ -1,0 +1,6 @@
+VSNAP.AI is a project created by Gowshik. 
+The internal codename for the RAG system is "Project Hummingbird".
+VSNAP.AI supports visual flow editing, real-time analytics, and advanced node types.
+The company headquarters is located in the digital cloud of Innovation City.
+For support, users can email support@vsnap.ai.
+The latest version of the platform is v2.4.0.

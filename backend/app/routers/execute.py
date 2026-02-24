@@ -23,7 +23,7 @@ async def execute_flow(
     if not flow:
         raise HTTPException(status_code=404, detail="Flow not found")
 
-    engine = FlowEngine(redis, flow.flow_data)
+    engine = FlowEngine(redis, db, flow.user_id, flow.flow_data)
     result = await engine.execute(
         session_id=request.session_id,
         user_message=request.user_message,
@@ -62,7 +62,7 @@ async def execute_public_flow(
     if not flow:
         raise HTTPException(status_code=404, detail="Published flow not found")
 
-    engine = FlowEngine(redis, flow.flow_data)
+    engine = FlowEngine(redis, db, flow.user_id, flow.flow_data)
     result = await engine.execute(
         session_id=request.session_id,
         user_message=request.user_message,

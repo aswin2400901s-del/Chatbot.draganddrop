@@ -243,6 +243,7 @@ export class SidebarComponent {
     { key: 'templates', icon: '◑', label: 'Templates' },
     { key: 'embed', icon: '⟐', label: 'Embed' },
     { key: 'logs', icon: '📋', label: 'Chat Logs' },
+    { key: 'knowledge', icon: '📚', label: 'Knowledge Base' },
     { key: 'settings', icon: '⚙️', label: 'Settings' },
   ];
 

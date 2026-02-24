@@ -19,3 +19,4 @@ class User(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("CURRENT_TIMESTAMP"))
 
     flows: Mapped[list["Flow"]] = relationship("Flow", back_populates="user", cascade="all, delete-orphan")
+    knowledge_items: Mapped[list["KnowledgeItem"]] = relationship("KnowledgeItem", back_populates="user", cascade="all, delete-orphan")

@@ -80,7 +80,7 @@ export interface AnalyticsSummary {
     top_flows: Array<{ flow_id: string; name: string; count: number }>;
 }
 
-export type ViewType = 'dashboard' | 'editor' | 'analytics' | 'templates' | 'logs' | 'variables' | 'embed' | 'settings';
+export type ViewType = 'dashboard' | 'editor' | 'analytics' | 'templates' | 'logs' | 'variables' | 'embed' | 'settings' | 'knowledge';
 
 export type NodeType =
     | 'startNode' | 'messageNode' | 'quickRepliesNode' | 'userInputNode'

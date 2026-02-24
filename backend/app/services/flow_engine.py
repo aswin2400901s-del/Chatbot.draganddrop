@@ -10,20 +10,18 @@ import logging
 import httpx
 
 from app.services.ai_service import call_openai
+from app.services.rag_service import RAGService
 
 logger = logging.getLogger(__name__)
 
 SESSION_TTL = 60 * 60 * 2  # 2 hours
 
 
-async def query_rag(query: str, collection: str = "general_kb") -> str:
-    """Stub RAG query — returns empty string until a vector store is configured."""
-    return ""
-
-
 class FlowEngine:
-    def __init__(self, redis_client, flow_data: dict):
+    def __init__(self, redis_client, db_session: Any, user_id: Any, flow_data: dict):
         self.redis = redis_client
+        self.db = db_session
+        self.user_id = user_id
         self.nodes: dict[str, dict] = {n["id"]: n for n in flow_data.get("nodes", [])}
         self.edges: list[dict] = flow_data.get("edges", [])
         # Build adjacency: source_handle -> list of target node ids
@@ -35,6 +33,10 @@ class FlowEngine:
             if key not in self.adjacency:
                 self.adjacency[key] = []
             self.adjacency[key].append((edge["target"], edge.get("targetHandle", "default")))
+
+    async def query_rag(self, query: str) -> str:
+        """Query user's knowledge base."""
+        return await RAGService.search_knowledge(self.db, self.user_id, query)
 
     # ── Session State ──────────────────────────────────────────────
 
@@ -255,7 +257,7 @@ class FlowEngine:
             }
 
         # Query KB if available
-        rag_context = await query_rag(input_text, "general_kb")
+        rag_context = await self.query_rag(input_text)
 
         system_prompt = """You are an intelligent classification and triage assistant. 
 Analyze the user's input and provide:
