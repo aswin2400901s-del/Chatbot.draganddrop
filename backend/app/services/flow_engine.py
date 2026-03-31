@@ -52,6 +52,7 @@ class FlowEngine:
             "history": [],
             "waiting_for_input": False,
             "input_variable": None,
+            "last_ai_node_id": None,
         }
 
     async def _save_state(self, session_id: str, state: dict):
@@ -59,51 +60,113 @@ class FlowEngine:
 
     # ── Main Entry ─────────────────────────────────────────────────
 
-    async def execute(self, session_id: str, user_message: str, variables: dict = {}) -> dict:
+    async def execute(self, session_id: str, user_message: str, variables: dict | None = None) -> dict:
         state = await self._get_state(session_id)
-        state["variables"].update(variables)
+        state["variables"].update(variables or {})
+        pending_user_message = (user_message or "").strip()
+        silent_reentry = False
 
         output_messages = []
         is_complete = False
 
         # If waiting for user input, capture it
-        if state["waiting_for_input"] and state["input_variable"]:
-            state["variables"][state["input_variable"]] = user_message
+        if state["waiting_for_input"] and state["input_variable"] and pending_user_message:
+            state["variables"][state["input_variable"]] = pending_user_message
             state["waiting_for_input"] = False
-            state["history"].append({"role": "user", "content": user_message})
+            state["history"].append({"role": "user", "content": pending_user_message})
+            pending_user_message = ""
 
             # Advance to next node after the input node
             next_nodes = self._get_next_nodes(state["current_node_id"], "default")
             state["current_node_id"] = next_nodes[0] if next_nodes else None
 
         elif state["current_node_id"] is None:
-            # Fresh session — find start node and advance
-            start = next((n for n in self.nodes.values() if n["type"] == "startNode"), None)
-            if start:
-                state["current_node_id"] = start["id"]
-                next_nodes = self._get_next_nodes(start["id"], "default")
-                state["current_node_id"] = next_nodes[0] if next_nodes else None
+            # Fresh session or post-completion restart — find start node and advance
+            # If we've previously used an AI node in this session, continue there directly.
+            if pending_user_message and state.get("last_ai_node_id") in self.nodes:
+                state["history"].append({"role": "user", "content": pending_user_message})
+                pending_user_message = ""
+                state["current_node_id"] = state["last_ai_node_id"]
+            else:
+                start = next((n for n in self.nodes.values() if n["type"] == "startNode"), None)
+                if start:
+                    state["current_node_id"] = start["id"]
+                    next_nodes = self._get_next_nodes(start["id"], "default")
+                    state["current_node_id"] = next_nodes[0] if next_nodes else None
+                    # If user already sent a message after completion, avoid replaying intro prompts.
+                    if pending_user_message:
+                        silent_reentry = True
         else:
-            state["history"].append({"role": "user", "content": user_message})
+            if pending_user_message:
+                state["history"].append({"role": "user", "content": pending_user_message})
+                pending_user_message = ""
 
         # Execute nodes until we need user input or we're done
         max_steps = 20
         steps = 0
+        node_visit_count: dict[str, int] = {}
         while state["current_node_id"] and steps < max_steps:
             steps += 1
             node = self.nodes.get(state["current_node_id"])
             if not node:
                 break
 
-            result = await self._execute_node(node, state)
-            output_messages.extend(result.get("messages", []))
-
-            if result.get("wait_for_input"):
-                state["waiting_for_input"] = True
-                state["input_variable"] = result.get("input_variable", "user_input")
+            current_id = state["current_node_id"]
+            node_visit_count[current_id] = node_visit_count.get(current_id, 0) + 1
+            # Guard against accidental loops that repeatedly call LLM nodes
+            if node.get("type") in {"aiAgentNode", "aiTriageNode"} and node_visit_count[current_id] > 1:
+                output_messages.append({
+                    "type": "bot",
+                    "content": "Flow loop detected near an AI node. Please adjust the flow edges to avoid repeated AI calls without user input.",
+                })
+                is_complete = True
+                state["current_node_id"] = None
                 break
 
+            result = await self._execute_node(node, state)
+            node_type = node.get("type")
+            if node_type in {"aiAgentNode", "aiTriageNode"}:
+                state["last_ai_node_id"] = current_id
+            should_emit_messages = not (
+                silent_reentry and node_type in {"startNode", "messageNode"}
+            )
+            should_continue_from_end = (
+                bool(result.get("is_complete"))
+                and node_type == "endNode"
+                and bool(state.get("last_ai_node_id"))
+                and state.get("last_ai_node_id") in self.nodes
+                and bool(state.get("history"))
+                and state["history"][-1].get("role") == "user"
+            )
+
+            if result.get("wait_for_input"):
+                input_var = result.get("input_variable", "user_input")
+                # Auto-consume the first user message on re-entry so chat can continue naturally.
+                if pending_user_message:
+                    state["variables"][input_var] = pending_user_message
+                    state["history"].append({"role": "user", "content": pending_user_message})
+                    pending_user_message = ""
+                    next_handle = result.get("next_handle", "default")
+                    next_nodes = self._get_next_nodes(state["current_node_id"], next_handle)
+                    state["current_node_id"] = next_nodes[0] if next_nodes else None
+                    silent_reentry = False
+                    continue
+
+                if should_emit_messages:
+                    output_messages.extend(result.get("messages", []))
+                state["waiting_for_input"] = True
+                state["input_variable"] = input_var
+                break
+
+            if should_emit_messages and not should_continue_from_end:
+                output_messages.extend(result.get("messages", []))
+
             if result.get("is_complete"):
+                if should_continue_from_end:
+                    # If user asked a free-text follow-up but branch ended,
+                    # continue the turn with the last AI node instead of closing chat.
+                    state["current_node_id"] = state["last_ai_node_id"]
+                    continue
                 is_complete = True
                 state["current_node_id"] = None
                 break
@@ -222,6 +285,21 @@ class FlowEngine:
 
     async def _exec_ai_agent(self, node, data, state):
         system_prompt = self._interpolate(data.get("systemPrompt", "You are a helpful assistant."), state["variables"])
+
+        # ── Check if RAG is enabled ──
+        use_rag = data.get("useRag", False)
+        if use_rag:
+            # Get the last user message to query knowledge base
+            input_text = ""
+            for m in reversed(state["history"]):
+                if m.get("role") == "user":
+                    input_text = m["content"]
+                    break
+            
+            if input_text:
+                rag_context = await self.query_rag(input_text)
+                if rag_context:
+                    system_prompt += f"\n\n--- Begin Knowledge Base Context ---\n{rag_context}\n--- End Knowledge Base Context ---\n"
 
         # Get conversation history for context
         history = state["history"][-10:]  # last 10 messages
@@ -392,7 +470,13 @@ Respond with ONLY ONE word — the department name. Choose from: Engineering, Su
             return {"messages": [{"type": "bot", "content": f"⚠️ API call failed: {str(e)[:100]}"}]}
 
     async def _exec_end(self, node, data, state):
-        msg = self._interpolate(data.get("message", "Thank you! Have a great day. 👋"), state["variables"])
+        msg = self._interpolate(
+            data.get("message", "Thank you! Have a great day. 👋"),
+            state["variables"],
+        )
+        # If end message is intentionally blank, do not emit an empty chat bubble.
+        if not str(msg or "").strip():
+            return {"is_complete": True}
         return {"messages": [{"type": "bot", "content": msg}], "is_complete": True}
 
     async def _exec_sentiment(self, node, data, state):

@@ -1,13 +1,13 @@
 import uuid
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Any
 
 
 class FlowCreate(BaseModel):
     name: str
     description: str | None = None
-    flow_data: dict[str, Any] = {"nodes": [], "edges": []}
+    flow_data: dict[str, Any] = Field(default_factory=lambda: {"nodes": [], "edges": []})
     template_category: str | None = None
     thumbnail_color: str | None = "#0F766E"
 
@@ -40,7 +40,7 @@ class FlowOut(BaseModel):
 class ExecuteRequest(BaseModel):
     session_id: str
     user_message: str
-    variables: dict[str, Any] = {}
+    variables: dict[str, Any] = Field(default_factory=dict)
 
 
 class ExecuteResponse(BaseModel):

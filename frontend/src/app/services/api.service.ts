@@ -22,6 +22,11 @@ export class ApiService {
         return this.http.post('/api/auth/login', { email, password });
     }
 
+    me(token?: string): Observable<any> {
+        const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+        return this.http.get('/api/auth/me', { headers });
+    }
+
     register(email: string, password: string, full_name?: string): Observable<any> {
         return this.http.post('/api/auth/register', { email, password, full_name });
     }
@@ -66,6 +71,14 @@ export class ApiService {
     /* Execute */
     executeFlow(flowId: string, sessionId: string, userMessage: string, variables = {}): Observable<any> {
         return this.http.post(`/api/execute/${flowId}`, {
+            session_id: sessionId,
+            user_message: userMessage,
+            variables,
+        });
+    }
+
+    executePublicFlow(publishToken: string, sessionId: string, userMessage: string, variables = {}): Observable<any> {
+        return this.http.post(`/api/execute/public/${publishToken}`, {
             session_id: sessionId,
             user_message: userMessage,
             variables,

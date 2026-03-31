@@ -107,6 +107,7 @@ const CATEGORIES: Record<string, { label: string; color: string }> = {
             <button class="title-btn" (click)="saveFlow()" [disabled]="saving()">
               {{ saving() ? 'Saving...' : '💾 Save' }}
             </button>
+            <button class="title-btn" (click)="quickTest()" title="Quick Test Flow">⚡ Quick Test</button>
             <button class="title-btn publish" (click)="publishFlow()">🚀 Publish</button>
             
             <button class="title-btn icon-btn" (click)="showShortcuts.set(true)" title="Keyboard Shortcuts (?)">⌨</button>
@@ -117,6 +118,153 @@ const CATEGORIES: Record<string, { label: string; color: string }> = {
         </div>
 
         <div class="editor-body">
+          @if (wizardOpen()) {
+            <div class="wizard-overlay" role="dialog" aria-modal="true">
+              <div class="wizard-card wizard-large">
+                <div class="wizard-header">
+                  <div class="wizard-title">🤖 Bot Builder Wizard</div>
+                  <div class="wizard-sub">Choose a template and customize - ready in seconds!</div>
+                </div>
+
+                <div class="wizard-main">
+                  <div class="wizard-body">
+                  <!-- Bot Preset Selection -->
+                  <div class="field">
+                    <label>Select Bot Template</label>
+                    <div class="preset-grid">
+                      <div 
+                        class="preset-card"
+                        [class.selected]="wizardPreset() === 'ecommerce'"
+                        (click)="wizardPreset.set('ecommerce')">
+                        <div class="preset-icon">🛒</div>
+                        <div class="preset-name">E-commerce Support</div>
+                        <div class="preset-desc">Order tracking, returns, refunds</div>
+                      </div>
+
+                      <div 
+                        class="preset-card"
+                        [class.selected]="wizardPreset() === 'banking'"
+                        (click)="wizardPreset.set('banking')">
+                        <div class="preset-icon">🏦</div>
+                        <div class="preset-name">Banking Assistant</div>
+                        <div class="preset-desc">Account inquiries, transfers, loans</div>
+                      </div>
+
+                      <div 
+                        class="preset-card"
+                        [class.selected]="wizardPreset() === 'support'"
+                        (click)="wizardPreset.set('support')">
+                        <div class="preset-icon">🎟️</div>
+                        <div class="preset-name">Support Ticket Bot</div>
+                        <div class="preset-desc">Issue classification, routing</div>
+                      </div>
+
+                      <div 
+                        class="preset-card"
+                        [class.selected]="wizardPreset() === 'healthcare'"
+                        (click)="wizardPreset.set('healthcare')">
+                        <div class="preset-icon">⚕️</div>
+                        <div class="preset-name">Healthcare Bot</div>
+                        <div class="preset-desc">Appointments, doctor search</div>
+                      </div>
+
+                      <div 
+                        class="preset-card"
+                        [class.selected]="wizardPreset() === 'education'"
+                        (click)="wizardPreset.set('education')">
+                        <div class="preset-icon">🎓</div>
+                        <div class="preset-name">Education Assistant</div>
+                        <div class="preset-desc">Course rec, doubt clearing</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Bot Customization -->
+                  <div class="field">
+                    <label>Bot Name</label>
+                    <input
+                      type="text"
+                      [ngModel]="wizardBotName()"
+                      (ngModelChange)="wizardBotName.set($event)"
+                      placeholder="e.g. Customer Support Bot" />
+                  </div>
+
+                  <div class="field">
+                    <label>Initial Greeting</label>
+                    <textarea
+                      rows="2"
+                      [ngModel]="wizardGreeting()"
+                      (ngModelChange)="wizardGreeting.set($event)"
+                      placeholder="e.g. Hello! How can I help you today?"></textarea>
+                  </div>
+
+                  <!-- Knowledge Base Section -->
+                  <div class="kb-section">
+                    <div class="kb-header">
+                      <label class="check-label">
+                        <input
+                          type="checkbox"
+                          [checked]="wizardUseRag()"
+                          (change)="onWizardUseRagChange($event)" />
+                        <strong>Add Knowledge Base (RAG)</strong>
+                      </label>
+                      <span class="kb-hint">Attach documents or URLs for contextual responses</span>
+                    </div>
+
+                    @if (wizardUseRag()) {
+                      <div class="kb-inputs">
+                        <div class="field">
+                          <label>Knowledge Source URL</label>
+                          <input
+                            type="url"
+                            [ngModel]="wizardKbUrl()"
+                            (ngModelChange)="wizardKbUrl.set($event)"
+                            placeholder="https://example.com/docs or https://example.com/sitemap.xml" />
+                          <div class="hint-text">Will crawl and index all content from this source</div>
+                        </div>
+
+                        <div class="field">
+                          <label>Or Upload Documents</label>
+                          <div class="file-upload">
+                            <input 
+                              type="file" 
+                              multiple
+                              accept=".pdf,.txt,.doc,.docx"
+                              (change)="onKbFilesSelected($event)"
+                              #kbFileInput />
+                            <button class="upload-btn" (click)="kbFileInput.click()">
+                              📁 Choose Files (PDF, TXT, DOC)
+                            </button>
+                            @if (wizardKbFiles().length > 0) {
+                              <div class="file-list">
+                                @for (file of wizardKbFiles(); track file.name) {
+                                  <div class="file-item">
+                                    <span>📄 {{ file.name }}</span>
+                                    <button (click)="removeKbFile(file.name)" class="remove-btn">×</button>
+                                  </div>
+                                }
+                              </div>
+                            }
+                          </div>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                <div class="wizard-footer">
+                  <button class="footer-btn wide" (click)="generateWizardFlow()">
+                    ✓ Create Bot
+                  </button>
+                  <button class="footer-btn secondary wide" (click)="wizardOpen.set(false)">
+                    ⚙ Advanced Editor
+                  </button>
+                </div>
+                </div>
+              </div>
+            </div>
+          }
+
           <!-- Node Palette -->
           <div class="palette" [class.collapsed]="!paletteOpen()">
             <div class="palette-header">
@@ -744,10 +892,37 @@ export class EditorComponent implements OnInit, AfterViewChecked, OnDestroy {
   ui = inject(UiService);
   private api = inject(ApiService);
 
+  @ViewChild(ChatSandboxComponent) chatSandbox?: ChatSandboxComponent;
   paletteOpen = signal(true);
   sandboxOpen = signal(true);
   nodeSearch = '';
   saving = signal(false);
+
+  /* ─── Wizard Mode (enhanced with real-world templates) ─── */
+  wizardOpen = signal(false);
+  wizardPreset = signal<'ecommerce' | 'banking' | 'support' | 'healthcare' | 'education'>('ecommerce');
+  wizardBotName = signal('Customer Bot');
+  wizardGreeting = signal("Hello! How can I assist you today?");
+  wizardUseRag = signal(false);
+  wizardKbUrl = signal('');
+  wizardKbFiles = signal<{ name: string; file: File }[]>([]);
+  
+  onWizardUseRagChange(event: Event) {
+    const input = event.target as HTMLInputElement;
+    this.wizardUseRag.set(input.checked);
+  }
+
+  onKbFilesSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    if (input.files) {
+      const newFiles = Array.from(input.files).map(file => ({ name: file.name, file }));
+      this.wizardKbFiles.update(existing => [...existing, ...newFiles]);
+    }
+  }
+
+  removeKbFile(fileName: string) {
+    this.wizardKbFiles.update(files => files.filter(f => f.name !== fileName));
+  }
 
   /* Canvas state */
   zoom = signal(1);
@@ -805,6 +980,13 @@ export class EditorComponent implements OnInit, AfterViewChecked, OnDestroy {
   ngOnInit(): void {
     // Initial view fitting
     setTimeout(() => this.fitView(), 100);
+
+    // If this is a brand-new flow (no nodes/edges), start in wizard mode.
+    // This keeps the builder simple for non-technical users.
+    const isEmptyFlow = this.flowService.nodes().length === 0 && this.flowService.edges().length === 0;
+    this.wizardOpen.set(isEmptyFlow);
+    this.paletteOpen.set(!isEmptyFlow);
+
     // Auto-save on editor open to ensure backend is in sync
     const flow = this.flowService.currentFlow();
     if (flow?.id) {
@@ -851,6 +1033,133 @@ export class EditorComponent implements OnInit, AfterViewChecked, OnDestroy {
     setTimeout(() => {
       this.toasts.update(t => t.filter(x => x.id !== id));
     }, 3000);
+  }
+
+  quickTest(): void {
+    this.sandboxOpen.set(true);
+    // Use timeout to ensure sandbox is rendered and @ViewChild is populated
+    setTimeout(() => {
+      if (this.chatSandbox) {
+        this.chatSandbox.resetChat();
+        this.showToast('Test session reset', 'info', '⚡');
+      }
+    }, 50);
+  }
+
+  generateWizardFlow(): void {
+    const t = Date.now().toString(36);
+    const preset = this.wizardPreset();
+    const greeting = this.wizardGreeting() || 'How can I help you?';
+    let nodes: FlowNode[] = [];
+    let edges: FlowEdge[] = [];
+
+    // Helper to create unique IDs
+    const getId = (prefix: string) => `${prefix}-${t}`;
+
+    // Load flows based on selected preset
+    if (preset === 'ecommerce') {
+      nodes = this.createEcommerceFlow(t, greeting);
+    } else if (preset === 'banking') {
+      nodes = this.createBankingFlow(t, greeting);
+    } else if (preset === 'support') {
+      nodes = this.createSupportFlow(t, greeting);
+    } else if (preset === 'healthcare') {
+      nodes = this.createHealthcareFlow(t, greeting);
+    } else if (preset === 'education') {
+      nodes = this.createEducationFlow(t, greeting);
+    }
+
+    // Create edges automatically from node sequence
+    for (let i = 0; i < nodes.length - 1; i++) {
+      edges.push({
+        id: `e-${t}-${i}`,
+        source: nodes[i].id,
+        target: nodes[i + 1].id,
+      });
+    }
+
+    this.flowService.setNodes(nodes);
+    this.flowService.setEdges(edges);
+    this.flowService.setSelectedNodeId(nodes[0]?.id || '');
+
+    this.chatSandbox?.resetChat();
+    this.wizardOpen.set(false);
+    this.paletteOpen.set(true);
+
+    this.showToast(`${this.wizardBotName()} created successfully`, 'success', '✓');
+  }
+
+  private createEcommerceFlow(t: string, greeting: string): FlowNode[] {
+    const useRag = this.wizardUseRag();
+    return [
+      { id: `start-${t}`, type: 'startNode', position: { x: 100, y: 200 }, data: {} },
+      { id: `greet-${t}`, type: 'messageNode', position: { x: 300, y: 200 }, data: { message: greeting } },
+      { id: `menu-${t}`, type: 'quickRepliesNode', position: { x: 500, y: 200 }, data: { message: 'What can I help you with?', buttons: ['Track Order', 'Return/Refund', 'Payment Issue', 'Product Info'] } },
+      { id: `track-${t}`, type: 'userInputNode', position: { x: 700, y: 80 }, data: { placeholder: 'Enter your order ID', variable: 'order_id' } },
+      { id: `return-${t}`, type: 'userInputNode', position: { x: 700, y: 200 }, data: { placeholder: 'Enter order ID for return', variable: 'return_order_id' } },
+      { id: `payment-${t}`, type: 'userInputNode', position: { x: 700, y: 320 }, data: { placeholder: 'Describe your payment issue', variable: 'payment_issue' } },
+      { id: `product-${t}`, type: 'userInputNode', position: { x: 700, y: 440 }, data: { placeholder: 'What product are you looking for?', variable: 'product_search' } },
+      { id: `ai-${t}`, type: 'aiAgentNode', position: { x: 900, y: 200 }, data: { systemPrompt: 'You are an e-commerce support specialist. Help customers with order tracking, returns, refunds, and product inquiries. Be helpful and resolve issues quickly.', outputVariable: 'ai_response', useRag } },
+      { id: `end-${t}`, type: 'endNode', position: { x: 1100, y: 200 }, data: { message: 'Thank you for shopping with us!' } },
+    ];
+  }
+
+  private createBankingFlow(t: string, greeting: string): FlowNode[] {
+    const useRag = this.wizardUseRag();
+    return [
+      { id: `start-${t}`, type: 'startNode', position: { x: 100, y: 200 }, data: {} },
+      { id: `greet-${t}`, type: 'messageNode', position: { x: 300, y: 200 }, data: { message: greeting } },
+      { id: `menu-${t}`, type: 'quickRepliesNode', position: { x: 500, y: 200 }, data: { message: 'Select a service:', buttons: ['Account Inquiry', 'Fund Transfer', 'Loan Application', 'Card Services'] } },
+      { id: `input-${t}`, type: 'userInputNode', position: { x: 700, y: 200 }, data: { placeholder: 'Tell me your requirement', variable: 'customer_request' } },
+      { id: `verify-${t}`, type: 'conditionNode', position: { x: 900, y: 200 }, data: { variable: 'customer_request', operator: 'contains', value: 'transfer' } },
+      { id: `ai-${t}`, type: 'aiAgentNode', position: { x: 1100, y: 200 }, data: { systemPrompt: 'You are a banking assistant. Help with account inquiries, fund transfers (NEFT/RTGS), loan applications, card services, and complaint registration. Ensure security and compliance. Ask for necessary verification.', outputVariable: 'response', useRag } },
+      { id: `confirm-${t}`, type: 'messageNode', position: { x: 1300, y: 200 }, data: { message: 'Is there anything else I can help with?' } },
+      { id: `end-${t}`, type: 'endNode', position: { x: 1500, y: 200 }, data: { message: 'Thank you for banking with us!' } },
+    ];
+  }
+
+  private createSupportFlow(t: string, greeting: string): FlowNode[] {
+    const useRag = this.wizardUseRag();
+    return [
+      { id: `start-${t}`, type: 'startNode', position: { x: 100, y: 200 }, data: {} },
+      { id: `greet-${t}`, type: 'messageNode', position: { x: 300, y: 200 }, data: { message: greeting } },
+      { id: `category-${t}`, type: 'quickRepliesNode', position: { x: 500, y: 200 }, data: { message: 'Select issue category:', buttons: ['Technical', 'Billing', 'Account', 'General'] } },
+      { id: `describe-${t}`, type: 'userInputNode', position: { x: 700, y: 200 }, data: { placeholder: 'Describe your issue', variable: 'issue_description' } },
+      { id: `triage-${t}`, type: 'aiTriageNode', position: { x: 900, y: 200 }, data: { label: 'Triage & Classify' } },
+      { id: `ai-${t}`, type: 'aiAgentNode', position: { x: 1100, y: 200 }, data: { systemPrompt: 'You are a support ticket handler. Classify issues, provide solutions from knowledge base, and create tickets for escalation. Be empathetic and solution-focused.', outputVariable: 'support_response', useRag } },
+      { id: `feedback-${t}`, type: 'messageNode', position: { x: 1300, y: 200 }, data: { message: 'Thank you for contacting support. We will get back to you shortly!' } },
+      { id: `end-${t}`, type: 'endNode', position: { x: 1500, y: 200 }, data: { message: '' } },
+    ];
+  }
+
+  private createHealthcareFlow(t: string, greeting: string): FlowNode[] {
+    const useRag = this.wizardUseRag();
+    return [
+      { id: `start-${t}`, type: 'startNode', position: { x: 100, y: 200 }, data: {} },
+      { id: `greet-${t}`, type: 'messageNode', position: { x: 300, y: 200 }, data: { message: greeting } },
+      { id: `choice-${t}`, type: 'quickRepliesNode', position: { x: 500, y: 200 }, data: { message: 'What do you need?', buttons: ['Symptoms', 'Find Doctor', 'Book Appointment', 'Check Results'] } },
+      { id: `symptoms-${t}`, type: 'userInputNode', position: { x: 700, y: 100 }, data: { placeholder: 'Describe your symptoms', variable: 'symptoms' } },
+      { id: `doctor-${t}`, type: 'userInputNode', position: { x: 700, y: 220 }, data: { placeholder: 'Specialization needed', variable: 'doctor_specialty' } },
+      { id: `name-${t}`, type: 'userInputNode', position: { x: 700, y: 340 }, data: { placeholder: 'Your name', variable: 'patient_name' } },
+      { id: `search-${t}`, type: 'aiAgentNode', position: { x: 900, y: 200 }, data: { systemPrompt: 'You are a healthcare assistant. Help with symptom screening (preliminary only), doctor recommendations based on specialization, appointment scheduling, and medical records. Ensure patient privacy.', outputVariable: 'healthcare_response', useRag } },
+      { id: `book-${t}`, type: 'bookingNode', position: { x: 1100, y: 200 }, data: { label: 'Schedule Appointment' } },
+      { id: `confirm-${t}`, type: 'messageNode', position: { x: 1300, y: 200 }, data: { message: 'Your appointment has been confirmed. You will receive a reminder 24 hours before.' } },
+      { id: `end-${t}`, type: 'endNode', position: { x: 1500, y: 200 }, data: { message: '' } },
+    ];
+  }
+
+  private createEducationFlow(t: string, greeting: string): FlowNode[] {
+    const useRag = this.wizardUseRag();
+    return [
+      { id: `start-${t}`, type: 'startNode', position: { x: 100, y: 200 }, data: {} },
+      { id: `greet-${t}`, type: 'messageNode', position: { x: 300, y: 200 }, data: { message: greeting } },
+      { id: `goal-${t}`, type: 'userInputNode', position: { x: 500, y: 200 }, data: { placeholder: 'What do you want to learn?', variable: 'learning_goal' } },
+      { id: `level-${t}`, type: 'quickRepliesNode', position: { x: 700, y: 200 }, data: { message: 'Your current level?', buttons: ['Beginner', 'Intermediate', 'Advanced'] } },
+      { id: `duration-${t}`, type: 'userInputNode', position: { x: 900, y: 200 }, data: { placeholder: 'How much time can you dedicate? (hours/week)', variable: 'available_hours' } },
+      { id: `ai-recommend-${t}`, type: 'aiAgentNode', position: { x: 1100, y: 200 }, data: { systemPrompt: 'You are an education advisor. Recommend courses, learning paths, and resources based on learning goals, experience level, and time availability. Create structured 4-week learning plans. Reference your knowledge base for available courses.', outputVariable: 'course_recommendation', useRag } },
+      { id: `enroll-${t}`, type: 'messageNode', position: { x: 1300, y: 200 }, data: { message: 'Click the link below to enroll in the recommended course' } },
+      { id: `end-${t}`, type: 'endNode', position: { x: 1500, y: 200 }, data: { message: 'Good luck with your learning journey!' } },
+    ];
   }
 
   miniMapViewBox = computed(() => {

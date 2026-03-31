@@ -179,6 +179,14 @@ export class DashboardComponent implements OnInit {
     setTimeout(() => this.toasts.update(t => t.filter(x => x.id !== id)), 3000);
   }
 
+  private getErrorMessage(err: any, fallback: string): string {
+    if (err?.status === 401) return 'Session expired. Please log in again.';
+    if (err?.status === 403) return err.error?.detail || 'You do not have permission for this action.';
+    if (err?.status === 404) return err.error?.detail || 'Requested resource was not found.';
+    if (err?.status === 0) return 'Cannot reach backend. Make sure the API server is running.';
+    return err?.error?.detail || fallback;
+  }
+
   stats = computed(() => {
     const flows = this.flows();
     return {
@@ -201,9 +209,12 @@ export class DashboardComponent implements OnInit {
         this.flows.set(data);
         this.loading.set(false);
       },
-      error: () => {
+      error: (err) => {
         this.flows.set([]);
         this.loading.set(false);
+        if (!this.showTemplates) {
+          this.addToast(this.getErrorMessage(err, 'Failed to load flows.'), 'error');
+        }
       },
     });
   }
@@ -233,7 +244,7 @@ export class DashboardComponent implements OnInit {
       },
       error: (err) => {
         this.loading.set(false);
-        this.addToast('Failed to create flow. Check network.', 'error');
+        this.addToast(this.getErrorMessage(err, 'Failed to create flow.'), 'error');
         console.error('Flow creation error:', err);
       }
     });
@@ -258,7 +269,7 @@ export class DashboardComponent implements OnInit {
       },
       error: (err) => {
         this.loading.set(false);
-        this.addToast('Failed to use template. Check connection.', 'error');
+        this.addToast(this.getErrorMessage(err, 'Failed to use template.'), 'error');
         console.error('Template use error:', err);
       }
     });
@@ -270,7 +281,7 @@ export class DashboardComponent implements OnInit {
         this.addToast(`Duplicated "${flow.name}"`);
         this.loadFlows();
       },
-      error: () => this.addToast('Failed to duplicate flow.', 'error')
+      error: (err) => this.addToast(this.getErrorMessage(err, 'Failed to duplicate flow.'), 'error')
     });
   }
 
@@ -281,7 +292,7 @@ export class DashboardComponent implements OnInit {
           this.addToast('Flow deleted.');
           this.loadFlows();
         },
-        error: () => this.addToast('Failed to delete flow.', 'error')
+        error: (err) => this.addToast(this.getErrorMessage(err, 'Failed to delete flow.'), 'error')
       });
     }
   }

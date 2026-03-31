@@ -63,7 +63,8 @@ DEMO_FLOWS = [
                 {"id": "ai-1", "type": "aiAgentNode", "position": {"x": 780, "y": 200}, "data": {"systemPrompt": "You are a savvy personal shopper. Based on {{search_query}}, suggest 3 top-rated products from our catalog and explain why they match the user's needs.", "useRag": True}},
                 {"id": "qr-1", "type": "quickRepliesNode", "position": {"x": 1045, "y": 200}, "data": {"message": "Would you like to speak with a product specialist?", "buttons": ["Yes, book a call", "No, just browsing"], "variable": "book_call"}},
                 {"id": "book-1", "type": "bookingNode", "position": {"x": 1310, "y": 200}, "data": {"label": "Book Sales Call"}},
-                {"id": "end-1", "type": "endNode", "position": {"x": 1575, "y": 200}, "data": {"message": "Happy shopping!"}},
+                {"id": "msg-confirm-call", "type": "messageNode", "position": {"x": 1575, "y": 200}, "data": {"message": "Great! We've received your request for choice #{{booking_choice}}. A product specialist will call you at the selected time. ☎️"}},
+                {"id": "end-1", "type": "endNode", "position": {"x": 1840, "y": 200}, "data": {"message": "Happy shopping!"}},
             ],
             "edges": [
                 {"id": "e1", "source": "start-1", "target": "msg-1"},
@@ -71,7 +72,8 @@ DEMO_FLOWS = [
                 {"id": "e3", "source": "input-1", "target": "ai-1"},
                 {"id": "e4", "source": "ai-1", "target": "qr-1"},
                 {"id": "e5", "source": "qr-1", "target": "book-1"},
-                {"id": "e6", "source": "book-1", "target": "end-1"},
+                {"id": "e6", "source": "book-1", "target": "msg-confirm-call"},
+                {"id": "e7", "source": "msg-confirm-call", "target": "end-1"},
             ],
         },
     },
@@ -222,7 +224,8 @@ DEMO_FLOWS = [
                 {"id": "book-h1", "type": "bookingNode", "position": {"x": 1660, "y": 80}, "data": {"label": "Schedule Specialist"}},
                 {"id": "msg-branches", "type": "messageNode", "position": {"x": 1100, "y": 320}, "data": {"message": "📍 Our Branches:\n\n1. **Yelahanka Branch**\nPhone: +91 999 000 1111\nHours: 24/7\n\n2. **Koramangala Wellness**\nPhone: +91 999 000 2222\nHours: 9 AM - 9 PM\n\nWhich one are you closest to?"}},
                 {"id": "qr-loc", "type": "quickRepliesNode", "position": {"x": 1380, "y": 320}, "data": {"message": "Select Location:", "buttons": ["Yelahanka", "Koramangala"], "variable": "location"}},
-                {"id": "end-h1", "type": "endNode", "position": {"x": 1950, "y": 240}, "data": {"message": "Thank you for choosing VSPAN Health. Stay safe and healthy! ❤️"}},
+                {"id": "msg-confirm-book", "type": "messageNode", "position": {"x": 1950, "y": 80}, "data": {"message": "✅ **Appointment Selection Confirmed**\n\nWe have registered your preference for choice #{{booking_choice}}. A specialist from our team will confirm your exact time via SMS shortly. Please keep your phone handy! 📱"}},
+                {"id": "end-h1", "type": "endNode", "position": {"x": 2220, "y": 240}, "data": {"message": "Thank you for choosing VSPAN Health. Stay safe and healthy! ❤️"}}
             ],
             "edges": [
                 {"id": "eh1", "source": "start-h1", "target": "msg-h1"},
@@ -231,10 +234,11 @@ DEMO_FLOWS = [
                 {"id": "eh4", "source": "cond-book", "target": "input-symp", "sourceHandle": "true"},
                 {"id": "eh5", "source": "input-symp", "target": "ai-triage"},
                 {"id": "eh6", "source": "ai-triage", "target": "book-h1"},
-                {"id": "eh7", "source": "book-h1", "target": "end-h1"},
+                {"id": "eh7", "source": "book-h1", "target": "msg-confirm-book"},
                 {"id": "eh8", "source": "cond-book", "target": "msg-branches", "sourceHandle": "false"},
                 {"id": "eh9", "source": "msg-branches", "target": "qr-loc"},
                 {"id": "eh10", "source": "qr-loc", "target": "end-h1"},
+                {"id": "eh11", "source": "msg-confirm-book", "target": "end-h1"},
             ],
         },
     },
@@ -271,8 +275,12 @@ async def seed():
                 db.add(flow)
                 added_count += 1
             else:
-                # Optional: Update existing template data if needed
-                pass
+                # Update existing template data
+                existing_flow.flow_data = flow_def["flow_data"]
+                existing_flow.description = flow_def["description"]
+                existing_flow.template_category = flow_def["template_category"]
+                existing_flow.thumbnail_color = flow_def["thumbnail_color"]
+                added_count += 1
 
         await db.commit()
         print(f"Seed complete. Added {added_count} new template flows.")

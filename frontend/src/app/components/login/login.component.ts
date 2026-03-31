@@ -260,6 +260,6 @@ export class LoginComponent {
   }
 
   handleGoogleLogin(): void {
-    window.location.href = '/api/auth/google';
+    window.location.href = '/api/oauth/login';
   }
 }

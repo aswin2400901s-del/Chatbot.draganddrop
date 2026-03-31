@@ -2,6 +2,9 @@
 VSNAP.AI Backend — FastAPI Application
 """
 import logging
+import socket
+import uuid
+import platform
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -39,6 +42,15 @@ async def lifespan(app: FastAPI):
         logger.info("Seed data loaded")
     except Exception as e:
         logger.error(f"Seed error (non-fatal): {e}")
+
+    # Initialize ChromaDB
+    try:
+        from app.services.chroma_service import get_chroma_client
+        get_chroma_client()
+        logger.info("ChromaDB ready")
+    except Exception as e:
+        logger.warning(f"ChromaDB init failed (non-fatal, keyword search fallback): {e}")
+
 
 
 

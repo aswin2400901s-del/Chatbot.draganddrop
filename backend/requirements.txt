@@ -17,4 +17,6 @@ python-dotenv
 email-validator
 authlib
 itsdangerous
-
+chromadb
+sentence-transformers
+pypdf

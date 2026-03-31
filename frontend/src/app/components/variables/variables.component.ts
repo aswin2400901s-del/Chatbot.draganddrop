@@ -9,6 +9,22 @@ interface Variable {
   type: 'string' | 'number' | 'boolean';
 }
 
+const SYSTEM_VARIABLE_SUGGESTIONS = [
+  'session_id',
+  'user_message',
+  'user_message_lower',
+  'current_date',
+  'current_time_utc',
+  'current_datetime_utc',
+  'current_day_name',
+  'current_unix_timestamp',
+  'is_public_flow',
+  'user_id',
+  'user_email',
+  'user_full_name',
+  'is_superuser',
+];
+
 @Component({
   selector: 'app-variables',
   standalone: true,
@@ -39,12 +55,12 @@ interface Variable {
           </div>
         </div>
 
-        <!-- Auto-detected variables -->
-        @if (detectedVars().length > 0) {
+        <!-- Suggested / auto-detected variables -->
+        @if (suggestedVars().length > 0) {
           <div class="detected-section">
-            <h3 class="section-title">📡 Auto-detected from flow nodes</h3>
+            <h3 class="section-title">📡 Suggested + auto-detected variables</h3>
             <div class="detected-chips">
-              @for (v of detectedVars(); track v) {
+              @for (v of suggestedVars(); track v) {
                 <span class="detected-chip" (click)="addDetected(v)">
                   + {{ v }}
                 </span>
@@ -186,11 +202,17 @@ export class VariablesComponent {
   newValue = '';
   newType: 'string' | 'number' | 'boolean' = 'string';
 
-  /** Scan flow nodes for variable references we haven't added yet */
-  detectedVars = computed(() => {
+  /** Build a list of useful suggestions + flow-detected variable names */
+  suggestedVars = computed(() => {
     const flow = this.flowService.currentFlow();
-    if (!flow?.flow_data?.nodes) return [];
     const found = new Set<string>();
+    for (const variableName of SYSTEM_VARIABLE_SUGGESTIONS) {
+      found.add(variableName);
+    }
+    if (!flow?.flow_data?.nodes) {
+      const existing = new Set(this.variables().map(v => v.name));
+      return [...found].filter(n => !existing.has(n)).sort();
+    }
     for (const node of flow.flow_data.nodes) {
       const d = node.data || {};
       if (d['variable']) found.add(d['variable']);

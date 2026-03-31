@@ -13,6 +13,8 @@ import { LogsComponent } from './components/logs/logs.component';
 import { EmbedComponent } from './components/embed/embed.component';
 import { SettingsComponent } from './components/settings/settings.component';
 import { KnowledgeBaseComponent } from './components/knowledge-base/knowledge-base.component';
+import { OauthCallbackComponent } from './components/oauth-callback/oauth-callback.component';
+import { PublicChatComponent } from './components/public-chat/public-chat.component';
 
 @Component({
   selector: 'app-root',
@@ -30,9 +32,15 @@ import { KnowledgeBaseComponent } from './components/knowledge-base/knowledge-ba
     EmbedComponent,
     SettingsComponent,
     KnowledgeBaseComponent,
+    OauthCallbackComponent,
+    PublicChatComponent,
   ],
   template: `
-    @if (!auth.isAuthenticated()) {
+    @if (isOauthCallback()) {
+      <app-oauth-callback />
+    } @else if (isPublicChat()) {
+      <app-public-chat />
+    } @else if (!auth.isAuthenticated()) {
       <app-login />
     } @else {
       <div class="app-shell">
@@ -71,6 +79,8 @@ import { KnowledgeBaseComponent } from './components/knowledge-base/knowledge-ba
 export class AppComponent {
   auth = inject(AuthService);
   ui = inject(UiService);
+  isOauthCallback = () => window.location.pathname === '/oauth-callback';
+  isPublicChat = () => window.location.pathname.startsWith('/chat/public/');
 
   constructor() { }
 }

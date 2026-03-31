@@ -1,5 +1,11 @@
-import os
-from typing import Optional
+"""
+VSNAP.AI AI Service
+Supports NVIDIA NIM, Ollama, Groq, OpenAI, and mock responses.
+"""
+
+import httpx
+import time
+
 from app.config import settings
 
 
@@ -7,111 +13,314 @@ async def call_openai(
     messages: list[dict],
     system_prompt: str = "You are a helpful AI assistant. Respond naturally based on the conversation context.",
     max_tokens: int = 500,
+    temperature: float = 0.7,
+    model: str | None = None,
 ) -> str:
-    """Call OpenAI API. Returns mock response if no API key."""
-    if not settings.OPENAI_API_KEY:
-        return _mock_ai_response(messages, system_prompt)
+    """
+    Unified LLM caller. Priority:
+    1. NVIDIA NIM if configured
+    2. Ollama if configured and available
+    3. Groq if configured
+    4. OpenAI if configured
+    5. Mock responses
+    """
+    if settings.NVIDIA_API_KEY:
+        response = await _call_nvidia(messages, system_prompt, max_tokens, temperature, model)
+        if _is_useful_response(response) and not _looks_like_provider_error(response):
+            return response
+
+    # Keep Ollama as optional fallback for local setups.
+    if settings.OLLAMA_BASE_URL:
+        ollama_available = await _ollama_available()
+        if ollama_available:
+            response = await _call_ollama(messages, system_prompt, max_tokens, temperature, model)
+            if _is_useful_response(response) and not _looks_like_provider_error(response):
+                return response
+
+    if settings.GROQ_API_KEY:
+        response = await _call_groq(messages, system_prompt, max_tokens, temperature, model)
+        if not _looks_like_provider_error(response):
+            return response
+
+    if settings.OPENAI_API_KEY:
+        response = await _call_openai_native(messages, system_prompt, max_tokens, temperature, model)
+        if not _looks_like_provider_error(response):
+            return response
+
+    return _mock_ai_response(messages, system_prompt)
+
+
+async def _call_nvidia(
+    messages: list[dict],
+    system_prompt: str,
+    max_tokens: int,
+    temperature: float,
+    model: str | None,
+) -> str:
+    resolved_model = model or settings.NVIDIA_MODEL
+    api_key = (settings.NVIDIA_API_KEY or "").strip()
+    if api_key.lower().startswith("bearer "):
+        api_key = api_key.split(" ", 1)[1].strip()
+    payload = {
+        "model": resolved_model,
+        "messages": [{"role": "system", "content": system_prompt}] + messages,
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+        "top_p": 0.95,
+        "stream": False,
+        "chat_template_kwargs": {
+            "enable_thinking": settings.NVIDIA_ENABLE_THINKING,
+        },
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            response = await client.post(
+                f"{settings.NVIDIA_BASE_URL}/chat/completions",
+                headers=headers,
+                json=payload,
+            )
+            response.raise_for_status()
+            data = response.json()
+            message = data.get("choices", [{}])[0].get("message", {}) or {}
+            content = message.get("content", "")
+
+            # NVIDIA-compatible providers may return content as string, list, or object.
+            if isinstance(content, str):
+                return content
+            if isinstance(content, list):
+                parts: list[str] = []
+                for item in content:
+                    if isinstance(item, str):
+                        parts.append(item)
+                    elif isinstance(item, dict):
+                        text = item.get("text") or item.get("content")
+                        if isinstance(text, str):
+                            parts.append(text)
+                return "\n".join(p for p in parts if p).strip()
+            if isinstance(content, dict):
+                text = content.get("text") or content.get("content") or ""
+                return text if isinstance(text, str) else ""
+
+            return ""
+    except Exception as e:
+        return _handle_api_error(e, provider="NVIDIA")
+
+
+async def _ollama_available() -> bool:
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.get(f"{settings.OLLAMA_BASE_URL}/api/tags")
+            print(f"OLLAMA CHECK: status={response.status_code}")
+            return response.status_code == 200
+    except Exception as e:
+        print(f"OLLAMA CHECK FAILED: {e}")
+        return False
+
+
+async def _call_ollama(
+    messages: list[dict],
+    system_prompt: str,
+    max_tokens: int,
+    temperature: float,
+    model: str | None,
+) -> str:
+    resolved_model = model or settings.OLLAMA_MODEL
+    
+    # Performance Tuning Options
+    options = {
+        "temperature": temperature,
+        "num_predict": max_tokens,
+        "num_ctx": settings.OLLAMA_NUM_CTX,
+    }
+    if settings.OLLAMA_NUM_THREAD:
+        options["num_thread"] = settings.OLLAMA_NUM_THREAD
+
+    payload = {
+        "model": resolved_model,
+        "stream": False,
+        "messages": [{"role": "system", "content": system_prompt}] + messages,
+        "options": options,
+        "keep_alive": settings.OLLAMA_KEEP_ALIVE,
+    }
+
+    start_time = time.time()
+    try:
+        async with httpx.AsyncClient(timeout=300.0) as client:
+            print(f"Calling Ollama at {settings.OLLAMA_BASE_URL}/api/chat with model {resolved_model} (num_ctx: {settings.OLLAMA_NUM_CTX})")
+            response = await client.post(
+                f"{settings.OLLAMA_BASE_URL}/api/chat",
+                json=payload,
+            )
+            print(f"Ollama response status: {response.status_code}")
+            response.raise_for_status()
+            data = response.json()
+            # Ollama chat endpoint usually returns message.content
+            # Keep a fallback for response field to be resilient.
+            result = (
+                data.get("message", {}).get("content", "")
+                or data.get("response", "")
+                or ""
+            )
+            
+            duration = time.time() - start_time
+            print(f"Ollama finish in {duration:.2f}s. Result: {result[:50]}...")
+            return result
+    except Exception as e:
+        print(f"Ollama error: {type(e).__name__}: {str(e)}")
+        return _handle_api_error(e, provider="Ollama")
+
+
+async def _call_groq(
+    messages: list[dict],
+    system_prompt: str,
+    max_tokens: int,
+    temperature: float,
+    model: str | None,
+) -> str:
+    resolved_model = model or settings.GROQ_DEFAULT_MODEL
 
     try:
         from openai import AsyncOpenAI
-        client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
+
+        client = AsyncOpenAI(
+            api_key=settings.GROQ_API_KEY,
+            base_url="https://api.groq.com/openai/v1",
+        )
+
         response = await client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=resolved_model,
             messages=[{"role": "system", "content": system_prompt}] + messages,
             max_tokens=max_tokens,
-            temperature=0.7,
+            temperature=temperature,
+            timeout=30.0,
+        )
+
+        return response.choices[0].message.content or ""
+
+    except Exception as e:
+        return _handle_api_error(e, provider="Groq")
+
+
+async def _call_openai_native(
+    messages: list[dict],
+    system_prompt: str,
+    max_tokens: int,
+    temperature: float,
+    model: str | None,
+) -> str:
+    resolved_model = model or "gpt-4o-mini"
+
+    try:
+        from openai import AsyncOpenAI
+
+        client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
+
+        response = await client.chat.completions.create(
+            model=resolved_model,
+            messages=[{"role": "system", "content": system_prompt}] + messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
             timeout=15.0,
         )
+
         return response.choices[0].message.content or ""
+
     except Exception as e:
-        err_msg = str(e).lower()
-        if "rate_limit" in err_msg:
-            return "⚠️ AI rate limit reached. Please try again in 1 minute."
-        if "api_key" in err_msg or "authentication" in err_msg:
-            return "⚠️ Invalid OpenAI API Key. Please check your .env file."
-        return f"AI service temporarily unavailable. ({str(e)[:100]})"
+        return _handle_api_error(e, provider="OpenAI")
+
+
+def _handle_api_error(e: Exception, provider: str) -> str:
+    err = str(e).lower()
+
+    if "rate_limit" in err or "429" in err:
+        return f"{provider} rate limit reached. Please wait a moment and try again."
+    if "api_key" in err or "authentication" in err or "401" in err:
+        return f"Invalid {provider} API key. Please check your .env file."
+    if "model_not_found" in err or "does not exist" in err:
+        return f"Model not found on {provider}. Check your configured model."
+    if "context_length" in err or "maximum context" in err:
+        return "Conversation is too long for this model. Try starting a new session."
+    if "timeout" in err or "timed out" in err:
+        return f"{provider} request timed out. Please try again."
+    if "connection" in err or "network" in err:
+        return f"Cannot reach {provider}. Check your connection or local service."
+
+    if not err:
+        return f"AI service temporarily unavailable. ({provider} error: {type(e).__name__})"
+    
+    return f"AI service temporarily unavailable. ({provider}: {err[:150]})"
+
+
+def _looks_like_provider_error(text: str) -> bool:
+    lowered = (text or "").lower()
+    patterns = [
+        "ai service temporarily unavailable",
+        "invalid nvidia api key",
+        "invalid groq api key",
+        "invalid openai api key",
+        "invalid ollama api key",
+        "rate limit reached",
+        "request timed out",
+        "cannot reach ",
+        "model not found",
+        "error code: 429",
+        "quota",
+    ]
+    return any(pattern in lowered for pattern in patterns)
+
+
+def _is_useful_response(text: str) -> bool:
+    """
+    Filters empty/placeholder responses that are technically non-empty
+    but not useful to end users.
+    """
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return False
+    if cleaned in {"...", "…", ".", ".."}:
+        return False
+    return True
 
 
 def _mock_ai_response(messages: list[dict], system_prompt: str) -> str:
-    """Return context-aware mock responses when no API key is configured."""
-    last_user_msg = ""
-    for m in reversed(messages):
-        if m.get("role") == "user":
-            last_user_msg = m.get("content", "").lower()
-            break
-
-    sp = system_prompt.lower()
-
-    # Triage / classification context
-    if "classification" in sp or "triage" in sp or "urgency" in sp:
-        # Detect category from user message
-        cat_keywords = {
-            "Technical": ["error", "bug", "crash", "broken", "not working", "issue", "problem", "fail"],
-            "Sales": ["pricing", "demo", "buy", "subscribe", "plan", "upgrade", "discount"],
-            "Finance": ["billing", "invoice", "payment", "charge", "refund", "receipt"],
-            "HR": ["leave", "employee", "payroll", "hire", "recruit", "hr"],
-            "General": [],
-        }
-        category = "General"
-        for cat, kws in cat_keywords.items():
-            if any(kw in last_user_msg for kw in kws):
-                category = cat
-                break
-
-        # Detect urgency from user message
-        urgency = "Medium"
-        if any(w in last_user_msg for w in ["urgent", "asap", "critical", "emergency", "down", "crash"]):
-            urgency = "Critical"
-        elif any(w in last_user_msg for w in ["important", "soon", "quickly"]):
-            urgency = "High"
-        elif any(w in last_user_msg for w in ["question", "info", "wondering", "curious"]):
-            urgency = "Low"
-
-        return (
-            f"**Urgency:** {urgency}\n"
-            f"**Category:** {category}\n"
-            f"**Recommended Action:** Route to {category} team for resolution.\n"
-            f"**Summary:** User submitted a {urgency.lower()}-priority {category.lower()} request."
-        )
-
-    # Routing context
-    if "department" in sp or "routing" in sp:
-        # Try to pick a department from the user message
-        keywords = {
-            "technical": "Support", "bug": "Engineering", "error": "Engineering",
-            "billing": "Finance", "invoice": "Finance", "payment": "Finance",
-            "sales": "Sales", "pricing": "Sales", "demo": "Sales",
-            "hr": "HR", "employee": "HR", "leave": "HR",
-        }
-        for kw, dept in keywords.items():
-            if kw in last_user_msg:
-                return dept
-        return "Support"
-
-    # Shopping / product context
-    if "shopper" in sp or "product" in sp or "catalog" in sp:
-        return (
-            "Based on your interest, here are my top recommendations:\n\n"
-            "1. **Premium Plan** — Best value with all features included.\n"
-            "2. **Standard Plan** — Great for small teams getting started.\n"
-            "3. **Enterprise Plan** — Custom pricing for large organizations.\n\n"
-            "Would you like more details on any of these?"
-        )
-
-    # Learning / education context
-    if "learning" in sp or "advisor" in sp or "course" in sp:
-        return (
-            "Here's a structured 4-week learning path:\n\n"
-            "**Week 1:** Fundamentals & core concepts\n"
-            "**Week 2:** Hands-on practice & exercises\n"
-            "**Week 3:** Build a real project\n"
-            "**Week 4:** Review, optimize & showcase\n\n"
-            "Start with free resources and gradually level up!"
-        )
-
-    # Generic fallback
     return (
-        f"Thank you for your message. I've analyzed your request "
-        f"and I'm ready to help. Could you provide a bit more detail "
-        f"so I can give you the most relevant response?"
+        "I'm sorry, I'm currently unable to connect to any AI services (NVIDIA, Ollama, Groq, or OpenAI). "
+        "Please check your provider API key(s) in the .env file."
+    )
+
+
+async def call_groq_json(
+    messages: list[dict],
+    system_prompt: str,
+    max_tokens: int = 300,
+) -> str:
+    json_prompt = (
+        system_prompt.rstrip()
+        + "\n\nIMPORTANT: Respond with valid JSON only. "
+        "No explanation, no markdown code fences, no extra text."
+    )
+    return await call_openai(
+        messages,
+        system_prompt=json_prompt,
+        max_tokens=max_tokens,
+        temperature=0.1,
+    )
+
+
+async def call_groq_short(
+    messages: list[dict],
+    system_prompt: str,
+    max_tokens: int = 10,
+) -> str:
+    return await call_openai(
+        messages,
+        system_prompt=system_prompt,
+        max_tokens=max_tokens,
+        temperature=0.0,
     )

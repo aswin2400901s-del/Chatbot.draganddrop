@@ -5,7 +5,7 @@ import type { ViewType } from '../models/types';
 export class UiService {
     activeView = signal<ViewType>('dashboard');
     sidebarOpen = signal(true);
-    theme = signal<'light' | 'dark'>('dark');
+    theme = signal<'light' | 'dark'>('light');
     fullscreen = signal(false);
 
     toggleFullscreen(): void {

@@ -36,6 +36,7 @@ import type { Flow } from '../../models/types';
                 <div class="embed-card-meta">
                   <span class="badge live">Live</span>
                   <span class="node-count">⬡ {{ flow.flow_data?.nodes?.length || 0 }} nodes</span>
+                  
                 </div>
               </div>
             </div>
@@ -94,7 +95,7 @@ import type { Flow } from '../../models/types';
               </div>
               <div class="preview-body">
                 <div class="preview-chat">
-                  <div class="preview-msg bot">👋 Hi! This is a preview of <strong>{{ selectedFlow()?.name }}</strong>.</div>
+                  <div class="preview-msg bot">👋 Hi! This is a preview of <strong>{{ selectedFlow()?.name || 'your chatbot' }}</strong>.</div>
                   <div class="preview-msg user">How does it look?</div>
                   <div class="preview-msg bot">It looks professional and ready to be deployed on your site!</div>
                 </div>
@@ -140,12 +141,11 @@ export class EmbedComponent {
   getDirectLink(): string {
     const flow = this.selectedFlow();
     if (!flow) return '';
-    // Standardized public chat URL
-    return `${this.getBaseUrl()} / chat / public / ${flow.publish_token}`;
+    return `${this.getBaseUrl()}/chat/public/${flow.publish_token}`;
   }
 
   getIframeCode(): string {
-    return `< iframe\n  src = "${this.getDirectLink()}"\n  width = "400"\n  height = "600"\n  style = "border:none; border-radius:16px; box-shadow: 0 12px 40px rgba(0,0,0,0.3);"\n  allow = "clipboard-write"\n > </iframe>`;
+    return `<iframe\n  src="${this.getDirectLink()}"\n  width="400"\n  height="600"\n  style="border:none; border-radius:16px; box-shadow: 0 12px 40px rgba(0,0,0,0.3);"\n  allow="clipboard-write"\n></iframe>`;
   }
 
   getScriptCode(): string {

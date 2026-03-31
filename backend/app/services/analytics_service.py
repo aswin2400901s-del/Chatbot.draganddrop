@@ -16,7 +16,10 @@ async def track_conversation(
     Tracks or updates a conversation record for analytics.
     """
     result = await db.execute(
-        select(Conversation).where(Conversation.session_id == session_id)
+        select(Conversation).where(
+            Conversation.flow_id == flow_id,
+            Conversation.session_id == session_id,
+        )
     )
     convo = result.scalar_one_or_none()
     

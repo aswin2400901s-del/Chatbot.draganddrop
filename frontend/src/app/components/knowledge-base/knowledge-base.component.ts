@@ -15,7 +15,7 @@ import { finalize } from 'rxjs';
           <p>Upload documents to guide your AI agents with specific information.</p>
         </div>
         <div class="header-actions">
-          <input type="file" id="fileUpload" (change)="onFileSelected($event)" hidden #fileInput>
+          <input type="file" id="fileUpload" (change)="onFileSelected($event)" accept=".txt,.pdf,text/plain,application/pdf" hidden #fileInput>
           <button class="upload-btn" (click)="fileInput.click()" [disabled]="uploading()">
             {{ uploading() ? 'Uploading...' : '↑ Upload Document' }}
           </button>
